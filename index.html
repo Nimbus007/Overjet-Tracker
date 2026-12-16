@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overjet SSO Audit Log</title>
+<style>
+:root{
+  --bg:#F3F6F7; --surface:#FFFFFF; --ink:#1D2830; --muted:#5B6973; --line:#D7DFE3; --head:#E6EDF0;
+  --accent:#1F6F6B; --accent-ink:#FFFFFF; --focus:#2B7FD6;
+  --ok-bg:#DCF0E3; --ok:#1B6638; --bad-bg:#FADFDC; --bad:#972A22;
+  --wait-bg:#FBEFD1; --wait:#744E00; --na-bg:#EDF1F3; --na:#66737C;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#11171B; --surface:#192126; --ink:#E2E9ED; --muted:#93A1AA; --line:#2B363D; --head:#212B31;
+    --accent:#52B5AE; --accent-ink:#0C1918; --focus:#6BAEF5;
+    --ok-bg:#173826; --ok:#8EDCA9; --bad-bg:#45201C; --bad:#F2A39A;
+    --wait-bg:#3D3115; --wait:#EFCA79; --na-bg:#232C32; --na:#9AA6AE;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;padding:16px 20px 10px}
+h1{font-size:20px;font-weight:650;margin:0;letter-spacing:-.01em}
+.shared{color:var(--muted);font-size:13px}
+#status{margin-left:auto;font-size:13px;color:var(--muted)}
+#status.err{color:var(--bad)}
+.linkbtn{font:inherit;font-size:12px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+#banner{display:none;margin:0 20px 10px;padding:10px 14px;border-radius:6px;background:var(--bad-bg);color:var(--bad);font-size:13px}
+#banner button{margin-left:10px}
+nav{display:flex;gap:2px;padding:0 20px;border-bottom:1px solid var(--line)}
+nav button{font:inherit;font-weight:600;border:0;background:none;color:var(--muted);padding:9px 14px;border-bottom:3px solid transparent;cursor:pointer;margin-bottom:-1px}
+nav button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 20px}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{font:inherit;font-size:13px;border:0;background:var(--surface);color:var(--ink);padding:6px 11px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.add{margin-left:auto;font:inherit;font-size:13px;font-weight:600;background:var(--accent);color:var(--accent-ink);border:0;border-radius:6px;padding:7px 13px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+#wrap{flex:1;min-height:0;overflow:auto;margin:0 20px 20px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:separate;border-spacing:0;table-layout:fixed}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;vertical-align:top;background:var(--surface)}
+th{position:sticky;top:0;z-index:2;background:var(--head);text-align:left;font-size:12.5px;font-weight:650;padding:7px 8px;line-height:1.25;vertical-align:bottom}
+th[title]{cursor:help;text-decoration:underline dotted var(--muted);text-underline-offset:3px}
+.stick{position:sticky;z-index:1}
+th.stick{z-index:3}
+.edge{box-shadow:2px 0 0 var(--line)}
+input,select,textarea{font:inherit;color:inherit;background:transparent;border:0;width:100%;padding:7px 8px;margin:0;display:block}
+input[type=number]{text-align:right}
+textarea{resize:none;overflow:hidden;min-height:34px}
+select{cursor:pointer;font-size:13px;font-weight:550}
+select[data-tone="ok"]{background:var(--ok-bg);color:var(--ok)}
+select[data-tone="bad"]{background:var(--bad-bg);color:var(--bad)}
+select[data-tone="wait"]{background:var(--wait-bg);color:var(--wait)}
+select[data-tone="na"]{background:var(--na-bg);color:var(--na)}
+option{background:var(--surface);color:var(--ink)}
+td.due{background:var(--bad-bg)}
+td.due input{color:var(--bad);font-weight:600}
+.del{width:100%;height:34px;border:0;background:none;color:var(--muted);cursor:pointer;font:inherit;font-size:16px}
+.del.arm{color:var(--bad);font-size:12px;font-weight:650}
+.empty{padding:40px 20px;color:var(--muted);text-align:center}
+fieldset[disabled]{border:0;margin:0;padding:0;min-width:0}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+@media (max-width:600px){header,.toolbar{padding-left:12px;padding-right:12px}nav{padding:0 12px}#wrap{margin:0 12px 12px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Overjet SSO Audit Log</h1>
+  <span class="shared">Shared: everyone who opens this tracker sees and edits the same log.</span>
+  <span id="status">Loading the shared log…</span>
+  <button type="button" id="backup" class="linkbtn">Download backup</button>
+</header>
+<div id="banner" role="alert">Couldn't reach the shared database, so editing is turned off. Check your connection and the Firebase setup.<button type="button" id="retry">Try again</button></div>
+<nav role="tablist">
+  <button role="tab" data-view="offices" aria-selected="true">Office Checklist</button>
+  <button role="tab" data-view="issues" aria-selected="false">Issue Log</button>
+</nav>
+<div class="toolbar" id="toolbar"></div>
+<div id="wrap"><div class="empty">Loading the shared log…</div></div>
+<datalist id="officeList"></datalist>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+/* ===== PASTE YOUR FIREBASE CONFIG HERE (Project settings > Your apps > Web app) ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyCjPm0zf0uuV7uO7Iao20Fz2I9-ELrQVAo",
+  authDomain: "overjet-6f036.firebaseapp.com",
+  databaseURL: "https://overjet-6f036-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "overjet-6f036",
+  storageBucket: "overjet-6f036.firebasestorage.app",
+  messagingSenderId: "478613403581",
+  appId: "1:478613403581:web:7077d409dd09cf4361c4d4"
+};
+/* ================================================================================= */
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const rootRef = ref(db, 'ssoAudit');
+const APP = ['Working','Issue','Not checked','N/A'];
+const YN  = ['Yes','No','Not checked'];
+const LST = ['All listed','Missing some','Not checked'];
+const PRODUCT = ['Vision','IRIS','Voice','Hardware','Login or setup','Other'];
+const STATUS  = ['Open','With Overjet','With SSO','Resolved'];
+const TONE = {'Working':'ok','Yes':'ok','All listed':'ok','Resolved':'ok',
+  'Issue':'bad','No':'bad','Missing some':'bad','Open':'bad',
+  'With Overjet':'wait','With SSO':'wait','Not checked':'na','N/A':'na'};
+
+const OFFICE_COLS = [
+  {k:'region', h:'Region', t:'text', w:84, left:0},
+  {k:'office', h:'Office', t:'text', w:236, left:84, edge:true},
+  {k:'owner', h:'Owner', t:'text', w:80},
+  {k:'last', h:'Last checked', t:'date', w:150, tip:'Date of the most recent visit. Shown in red when blank or more than 7 days old.'},
+  {k:'vision', h:'Vision', t:'sel', o:APP, w:126, tip:'Does Overjet Vision open and work?'},
+  {k:'iris', h:'IRIS', t:'sel', o:APP, w:126, tip:'Does Overjet IRIS open and work?'},
+  {k:'voice', h:'Voice', t:'sel', o:APP, w:126, tip:'Does Overjet Voice open and work?'},
+  {k:'chrome', h:'Chrome not Edge', t:'sel', o:YN, w:122, tip:'Overjet loads in Chrome, not Edge.'},
+  {k:'logins', h:'Logins saved', t:'sel', o:YN, w:122, tip:'Staff press the login button instead of typing a password.'},
+  {k:'ops', h:'Ops', t:'num', w:64},
+  {k:'opsv', h:'Ops in Voice', t:'sel', o:LST, w:134, tip:'Every operatory appears and is selectable in Overjet Voice, matching the Ops count.'},
+  {k:'dr', h:'Dr stations', t:'num', w:84},
+  {k:'drv', h:'Dr stations in Voice', t:'sel', o:LST, w:134, tip:'Every doctor station appears and is selectable in Overjet Voice, matching the Dr stations count.'},
+  {k:'issues', h:'Issues found', t:'long', w:320, tip:'Short summary. Log each broken item in the Issue Log the same day.'}
+];
+const ISSUE_COLS = [
+  {k:'date', h:'Date', t:'date', w:150},
+  {k:'office', h:'Office', t:'office', w:236},
+  {k:'by', h:'Reported by', t:'text', w:120},
+  {k:'product', h:'Product', t:'sel', o:PRODUCT, w:150},
+  {k:'issue', h:'Issue', t:'long', w:420},
+  {k:'status', h:'Status', t:'sel', o:STATUS, w:140},
+  {k:'resolved', h:'Date resolved', t:'date', w:150}
+];
+
+function seed(){
+  const N = [['Arlington Family Dentistry',5,2],['Soft Care Dental',6,2],['Edmonds Dental Care',5,1],
+    ['btyDENTAL Lynnwood',8,2],['Alder-Lynn Family Dentistry',4,1],['Blue Peak Dental',5,2],
+    ['Bel-Red Dental',5,2],['Loving Dentistry',5,2],['Newport Dental',5,2],['Good Tooth Dentistry',null,null],
+    ['btyDENTAL Bellevue',5,2],['Alki Dental',5,1],['Smile by the Station',4,3]];
+  const S = [['Federal Way Dental',4,2],['btyDENTAL Federal Way',11,3],['Washington Dental',8,4],
+    ['btyDENTAL Bonney Lake',11,2],['btyDENTAL Sumner',6,2],['Frontier Family Dental',7,2],
+    ['South Hill Family Dentistry',4,1],['Sunrise Dental of Puyallup',5,2],['btyDENTAL Puyallup',4,1],
+    ['University Place Smiles',10,5],['btyDENTAL Tacoma',6,2],['btyDENTAL DuPont',5,2],['Access Dental',5,3]];
+  const mk = (region, owner) => ([office, ops, dr], i) => ({
+    id: region[0] + (i + 1), u: 0, n: (region === 'North' ? 0 : 100) + i, region, office, owner, last: '',
+    vision:'Not checked', iris:'Not checked', voice:'Not checked', chrome:'Not checked', logins:'Not checked',
+    ops: ops ?? '', opsv:'Not checked', dr: dr ?? '', drv:'Not checked',
+    issues: office === 'Good Tooth Dentistry' ? 'Nothing installed yet; op and doctor station counts unknown' : ''
+  });
+  return {offices:[...N.map(mk('North','Art')), ...S.map(mk('South','Karl'))], issues:[]};
+}
+
+let state = {offices:[], issues:[]}, canSave = false, pendingRender = false, connected = true, seeded = false, firstSnap = true;
+const pending = {}; let flushTimer = null;
+let view = 'offices', offFilter = 'all', issFilter = 'all';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function today(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function isDue(r){
+  if (!r.last) return true;
+  const [y,m,d] = r.last.split('-').map(Number); if (!y) return true;
+  const now = new Date(); now.setHours(0,0,0,0);
+  return (now - new Date(y, m-1, d)) / 864e5 > 7;
+}
+function setStatus(t, err){ const s = $('status'); s.textContent = t; s.className = err ? 'err' : ''; }
+
+/* ---------- live sync with Firebase Realtime Database ---------- */
+const byOrder = (a, b) => (a.n ?? 1e15) - (b.n ?? 1e15);
+function collOf(id){ return state.offices.some(r => r.id === id) ? 'offices' : 'issues'; }
+function idleStatus(){
+  if (!connected) return setStatus('Offline. Changes will sync when you reconnect.', true);
+  setStatus('Live. All changes saved');
+}
+onValue(ref(db, '.info/connected'), s => { connected = !!s.val(); if (canSave && !flushTimer) idleStatus(); });
+
+function buildRows(val, coll){
+  const rows = Object.entries(val[coll] || {}).map(([id, r]) => ({...r, id}));
+  for (const row of rows){ const p = pending[row.id]; if (p) Object.assign(row, p.fields); }  // keep my unsent edits on top
+  return coll === 'offices' ? rows.sort(byOrder) : rows;
+}
+function applyRemote(val){
+  const before = JSON.stringify(state);
+  state = {offices: buildRows(val, 'offices'), issues: buildRows(val, 'issues')};
+  if (firstSnap){ firstSnap = false; canSave = true; idleStatus(); render(); }
+  else if (JSON.stringify(state) !== before) softRender();
+}
+function writeRow(coll, row){
+  const {id, ...data} = row;
+  set(ref(db, 'ssoAudit/' + coll + '/' + id), data).catch(saveFailed);
+}
+function saveFailed(e){ console.error(e); setStatus('Not saved. Check your connection or the database rules.', true); }
+function queueField(r, fields){
+  const p = pending[r.id] || (pending[r.id] = {coll: collOf(r.id), fields: {}});
+  Object.assign(p.fields, fields);
+  setStatus('Saving…');
+  clearTimeout(flushTimer); flushTimer = setTimeout(flush, 500);
+}
+async function flush(){
+  flushTimer = null;
+  const updates = {};
+  for (const id of Object.keys(pending)){
+    for (const [k, v] of Object.entries(pending[id].fields)) updates[pending[id].coll + '/' + id + '/' + k] = v;
+    delete pending[id];
+  }
+  if (!Object.keys(updates).length) return;
+  try { await update(rootRef, updates); idleStatus(); } catch (e){ saveFailed(e); }
+}
+function seedDatabase(){
+  const seedData = seed(), updates = {};
+  for (const coll of ['offices', 'issues']) for (const {id, ...data} of seedData[coll]) updates[coll + '/' + id] = data;
+  update(rootRef, updates).catch(saveFailed);
+}
+function startListening(){
+  $('banner').style.display = 'none';
+  setStatus('Connecting to the shared log…');
+  onValue(rootRef, snap => {
+    const val = snap.val();
+    if (!val || !val.offices){            // brand-new database: store the starting rows once
+      if (!seeded){ seeded = true; seedDatabase(); }
+      return;
+    }
+    applyRemote(val);
+  }, err => {
+    console.error(err);
+    canSave = false; $('banner').style.display = 'block'; setStatus('Read-only', true);
+    if (firstSnap){ firstSnap = false; render(); }
+  });
+}
+function downloadBackup(){
+  const blob = new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'sso-audit-backup-' + today() + '.json'; a.click(); URL.revokeObjectURL(a.href);
+}
+
+/* ---------- rendering ---------- */
+function cellHtml(c, r){
+  const v = r[c.k] ?? '', a = `data-id="${esc(r.id)}" data-k="${c.k}" aria-label="${esc(c.h)}"`;
+  switch (c.t){
+    case 'date': return `<input type="date" ${a} value="${esc(v)}">`;
+    case 'num': return `<input type="number" min="0" inputmode="numeric" ${a} value="${esc(v)}">`;
+    case 'long': return `<textarea rows="1" ${a}>${esc(v)}</textarea>`;
+    case 'office': return `<input type="text" list="officeList" ${a} value="${esc(v)}" placeholder="Pick an office">`;
+    case 'sel': {
+      const opts = (v === '' ? '<option value="" selected>Choose</option>' : '') +
+        c.o.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
+      return `<select ${a} data-tone="${TONE[v] || ''}">${opts}</select>`;
+    }
+    default: return `<input type="text" ${a} value="${esc(v)}">`;
+  }
+}
+function visibleRows(){
+  if (view === 'offices'){
+    let rows = state.offices.filter(r => !r.del);
+    if (offFilter === 'Art' || offFilter === 'Karl') rows = rows.filter(r => r.owner === offFilter);
+    if (offFilter === 'due') rows = rows.filter(isDue);
+    return rows;
+  }
+  let rows = state.issues.filter(r => !r.del).sort((a,b) => (b.c||0) - (a.c||0));
+  if (issFilter === 'open') rows = rows.filter(r => r.status !== 'Resolved');
+  return rows;
+}
+function renderToolbar(){
+  const seg = (items, cur, attr) => `<div class="seg" role="group">${items.map(([k,l]) =>
+    `<button type="button" data-${attr}="${k}" aria-pressed="${k === cur}">${l}</button>`).join('')}</div>`;
+  if (view === 'offices'){
+    const live = state.offices.filter(r => !r.del), due = live.filter(isDue).length;
+    $('toolbar').innerHTML = seg([['all',`All offices (${live.length})`],['Art','Art'],['Karl','Karl'],['due',`Due for a check (${due})`]], offFilter, 'of') +
+      `<button type="button" class="add" data-add="office"${canSave ? '' : ' disabled'}>Add office</button>`;
+  } else {
+    const live = state.issues.filter(r => !r.del), open = live.filter(r => r.status !== 'Resolved').length;
+    $('toolbar').innerHTML = seg([['all',`All issues (${live.length})`],['open',`Not resolved (${open})`]], issFilter, 'if') +
+      `<button type="button" class="add" data-add="issue"${canSave ? '' : ' disabled'}>Log an issue</button>`;
+  }
+}
+function render(){
+  pendingRender = false;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === view));
+  $('officeList').innerHTML = state.offices.filter(r => !r.del && r.office).map(r => `<option value="${esc(r.office)}">`).join('');
+  renderToolbar();
+  const cols = view === 'offices' ? OFFICE_COLS : ISSUE_COLS, rows = visibleRows();
+  const total = cols.reduce((s,c) => s + c.w, 0) + 44;
+  const stick = c => c.left !== undefined ? ` class="stick${c.edge ? ' edge' : ''}" style="left:${c.left}px"` : '';
+  let h = `<fieldset id="grid"${canSave ? '' : ' disabled'}><table style="width:${total}px"><colgroup>` +
+    cols.map(c => `<col style="width:${c.w}px">`).join('') + `<col style="width:44px"></colgroup><thead><tr>` +
+    cols.map(c => `<th${stick(c)}${c.tip ? ` title="${esc(c.tip)}"` : ''}>${esc(c.h)}</th>`).join('') +
+    `<th><span class="sr" aria-label="Delete row"></span></th></tr></thead><tbody>`;
+  for (const r of rows){
+    h += '<tr>' + cols.map(c => {
+      const due = view === 'offices' && c.k === 'last' && isDue(r) ? ' due' : '';
+      const s = c.left !== undefined ? ` class="stick${c.edge ? ' edge' : ''}${due}" style="left:${c.left}px"` : (due ? ' class="due"' : '');
+      return `<td${s}>${cellHtml(c, r)}</td>`;
+    }).join('') + `<td><button type="button" class="del" data-del="${esc(r.id)}" aria-label="Delete row">×</button></td></tr>`;
+  }
+  h += '</tbody></table></fieldset>';
+  if (!rows.length){
+    h += `<div class="empty">${view === 'issues'
+      ? (issFilter === 'open' ? 'Nothing open. Every logged issue is resolved.' : 'No issues logged yet. Use “Log an issue” when something is broken.')
+      : 'No offices match this filter.'}</div>`;
+  }
+  $('wrap').innerHTML = h;
+  $('wrap').querySelectorAll('textarea').forEach(grow);
+}
+function softRender(){
+  if (document.activeElement && document.activeElement.closest('#grid')){ pendingRender = true; return; }
+  render();
+}
+function grow(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+
+/* ---------- events ---------- */
+function findRow(id){ return state.offices.find(r => r.id === id) || state.issues.find(r => r.id === id); }
+function onEdit(e){
+  const el = e.target, k = el.dataset.k; if (!k) return;
+  const r = findRow(el.dataset.id); if (!r) return;
+  let v = el.value;
+  if (el.type === 'number') v = v === '' ? '' : Number(v);
+  if (r[k] === v) return;
+  r[k] = v; r.u = Date.now();
+  const fields = {[k]: v, u: r.u};
+  if (el.tagName === 'TEXTAREA') grow(el);
+  if (el.tagName === 'SELECT'){
+    el.dataset.tone = TONE[v] || '';
+    const blank = el.querySelector('option[value=""]'); if (blank && v) blank.remove();
+  }
+  if (k === 'last') el.closest('td').classList.toggle('due', isDue(r));
+  if (k === 'status' && v === 'Resolved' && !r.resolved){
+    r.resolved = today(); fields.resolved = r.resolved;
+    const d = el.closest('tr').querySelector('[data-k="resolved"]'); if (d) d.value = r.resolved;
+  }
+  if (k === 'last' || k === 'status' || k === 'owner') renderToolbar();
+  queueField(r, fields);
+}
+$('wrap').addEventListener('input', onEdit);
+$('wrap').addEventListener('change', onEdit);
+$('wrap').addEventListener('focusout', () => setTimeout(() => {
+  if (pendingRender && !(document.activeElement && document.activeElement.closest('#grid'))) render();
+}, 0));
+$('wrap').addEventListener('click', e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  if (!b.classList.contains('arm')){
+    b.classList.add('arm'); b.textContent = 'Delete?';
+    setTimeout(() => { b.classList.remove('arm'); b.textContent = '×'; }, 3000);
+    return;
+  }
+  const r = findRow(b.dataset.del);
+  if (r){ r.del = true; r.u = Date.now(); render(); queueField(r, {del: true, u: r.u}); }
+});
+$('toolbar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.of){ offFilter = b.dataset.of; render(); }
+  else if (b.dataset.if){ issFilter = b.dataset.if; render(); }
+  else if (b.dataset.add === 'office'){
+    const now = Date.now();
+    const row = {id:uid(), u:now, n:now, region:'', office:'', owner:'', last:'', vision:'Not checked', iris:'Not checked',
+      voice:'Not checked', chrome:'Not checked', logins:'Not checked', ops:'', opsv:'Not checked', dr:'', drv:'Not checked', issues:''};
+    state.offices.push(row); writeRow('offices', row);
+    offFilter = 'all'; render();
+    const rows = $('wrap').querySelectorAll('tbody tr'); rows[rows.length-1]?.querySelector('[data-k="region"]')?.focus();
+  } else if (b.dataset.add === 'issue'){
+    const now = Date.now();
+    const row = {id:uid(), u:now, c:now, date:today(), office:'', by:'', product:'', issue:'', status:'Open', resolved:''};
+    state.issues.push(row); writeRow('issues', row);
+    issFilter = 'all'; render();
+    $('wrap').querySelector('tbody tr [data-k="office"]')?.focus();
+  }
+});
+document.querySelector('nav').addEventListener('click', e => {
+  const b = e.target.closest('[data-view]'); if (!b || b.dataset.view === view) return;
+  view = b.dataset.view; render(); $('wrap').scrollTo(0, 0);
+});
+$('retry').addEventListener('click', () => location.reload());
+$('backup').addEventListener('click', downloadBackup);
+startListening();
+</script>
+</body>
+</html>
